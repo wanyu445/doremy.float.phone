@@ -1196,7 +1196,12 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
 
         // 外层容器：decorFits=false 后系统不再替 App 避让键盘，由容器底部内边距
         // 把键盘高度让出来（WebView 随之变矮），网页收到 resize 后输入栏自动上移。
-        webView = WebView(this)
+        webView = WebView(this).apply {
+            // The page already disables document overscroll. Disable WebView's native
+            // edge-stretch effect too, otherwise a boundary swipe reveals the viewport
+            // outside the immersive shell.
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
         // 打开 WebView 远程调试通道。Android 默认是关闭的，导致在电脑上
         // chrome://inspect 根本看不到这台设备——排查推送/后台任务时没有任何日志可看。
         // 打开后仅在「USB 调试 + chrome://inspect」时可见，不影响正常使用。
