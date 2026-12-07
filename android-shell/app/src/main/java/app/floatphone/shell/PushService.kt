@@ -156,6 +156,7 @@ class PushService : Service() {
                 .header("Accept", "application/json")
             // 空 Cookie 头可能被服务端/WAF 拒绝，为空时干脆不带这个头。
             if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
+            MainActivity.basicAuthHeaderFor("${MainActivity.SITE_URL}$path")?.let { builder.header("Authorization", it) }
             val request = builder.build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
@@ -217,6 +218,7 @@ class PushService : Service() {
                 .url("${MainActivity.SITE_URL}/api/push/subscribe")
                 .post(body)
             if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
+            MainActivity.basicAuthHeaderFor("${MainActivity.SITE_URL}/api/push/subscribe")?.let { builder.header("Authorization", it) }
             val request = builder.build()
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) shellSubRegistered = true
@@ -334,6 +336,7 @@ class PushService : Service() {
                     .post(body)
                     .header("Accept", "application/json")
                 if (cookie.isNotEmpty()) builder.header("Cookie", cookie)
+                MainActivity.basicAuthHeaderFor("${MainActivity.SITE_URL.trimEnd('/')}/api/push/bridge-native-event/receipt")?.let { builder.header("Authorization", it) }
                 avatarClient.newCall(builder.build()).execute().use { response ->
                     if (!response.isSuccessful) android.util.Log.w("FloatPush", "bridge receipt rejected: ${response.code}")
                 }
@@ -560,6 +563,7 @@ class PushService : Service() {
         val builder = Request.Builder().url(url)
         val cookie = CookieManager.getInstance().getCookie(url)
         if (!cookie.isNullOrEmpty()) builder.header("Cookie", cookie)
+        MainActivity.basicAuthHeaderFor(url)?.let { builder.header("Authorization", it) }
         avatarClient.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
             val bytes = response.body?.bytes() ?: return@runCatching null

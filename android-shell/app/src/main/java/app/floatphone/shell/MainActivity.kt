@@ -47,6 +47,7 @@ import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
+import android.webkit.HttpAuthHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -82,6 +83,27 @@ class MainActivity : AppCompatActivity() {
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
         val VERSION: String = BuildConfig.VERSION_NAME
+
+        private fun effectivePort(uri: Uri): Int = when {
+            uri.port >= 0 -> uri.port
+            uri.scheme.equals("https", ignoreCase = true) -> 443
+            uri.scheme.equals("http", ignoreCase = true) -> 80
+            else -> -1
+        }
+
+        /** Returns Basic Auth only for the exact configured HTTPS origin. */
+        fun basicAuthHeaderFor(rawUrl: String): String? {
+            if (BuildConfig.BASIC_AUTH_USERNAME.isEmpty() || BuildConfig.BASIC_AUTH_PASSWORD.isEmpty()) return null
+            val configured = Uri.parse(SITE_URL)
+            val target = Uri.parse(rawUrl)
+            if (!configured.scheme.equals("https", ignoreCase = true)
+                || !target.scheme.equals(configured.scheme, ignoreCase = true)
+                || !target.host.equals(configured.host, ignoreCase = true)
+                || effectivePort(target) != effectivePort(configured)
+                || configured.userInfo != null || target.userInfo != null) return null
+            val token = "${BuildConfig.BASIC_AUTH_USERNAME}:${BuildConfig.BASIC_AUTH_PASSWORD}"
+            return "Basic " + Base64.encodeToString(token.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        }
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
         /** 外部 App（如桌宠）唤起本壳用的自定义 scheme：floatshell://open?url=<站内地址> */
@@ -576,6 +598,14 @@ private fun isTrustedShellOrigin(rawUrl: String?): Boolean {
 }
 
 private fun isTrustedShellPage(): Boolean = isTrustedShellOrigin(trustedShellUrl)
+
+private fun isConfiguredBasicAuthHost(host: String): Boolean {
+    val configuredHost = Uri.parse(SITE_URL).host ?: return false
+    return host.equals(configuredHost, ignoreCase = true)
+}
+
+private fun hasConfiguredBasicAuth(): Boolean =
+    BuildConfig.BASIC_AUTH_USERNAME.isNotEmpty() && BuildConfig.BASIC_AUTH_PASSWORD.isNotEmpty()
 
 private fun shellOriginRule(): String? {
     val uri = Uri.parse(SITE_URL)
@@ -1258,6 +1288,22 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
                 }
             }
 
+            override fun onReceivedHttpAuthRequest(
+                view: WebView,
+                handler: HttpAuthHandler,
+                host: String,
+                realm: String,
+            ) {
+                // Only answer challenges from the configured shell origin. This prevents
+                // credentials from being sent to third-party frames or external links.
+                val authHeader = view.url?.let { basicAuthHeaderFor(it) }
+                if (authHeader != null && isConfiguredBasicAuthHost(host)) {
+                    handler.proceed(BuildConfig.BASIC_AUTH_USERNAME, BuildConfig.BASIC_AUTH_PASSWORD)
+                } else {
+                    handler.cancel()
+                }
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 super.onReceivedError(view, request, error)
                 if (request.isForMainFrame) {
@@ -1290,7 +1336,7 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
                 val scheme = url.scheme ?: return false
                 // 站内导航留在壳里；顶层 http(s) 外链和自定义协议交给系统
                 if (scheme == "http" || scheme == "https") {
-                    if (url.host == Uri.parse(SITE_URL).host) return false
+                    if (isTrustedShellOrigin(url.toString())) return false
                     return runCatching {
                         startActivity(Intent(Intent.ACTION_VIEW, url)); true
                     }.getOrDefault(true)
@@ -1437,11 +1483,11 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
         if (intent == null) return null
         val extra = intent.getStringExtra(EXTRA_OPEN_URL)
         intent.removeExtra(EXTRA_OPEN_URL)
-        if (extra != null) return extra.takeIf { it.startsWith(SITE_URL) }
+        if (extra != null) return extra.takeIf { isTrustedShellOrigin(it) }
         val data = intent.data
         if (data != null && data.scheme == DEEP_LINK_SCHEME) {
             intent.data = null
-            return data.getQueryParameter("url").orEmpty().takeIf { it.startsWith(SITE_URL) }
+            return data.getQueryParameter("url").orEmpty().takeIf { isTrustedShellOrigin(it) }
         }
         return null
     }
@@ -3178,6 +3224,7 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
         val builder = Request.Builder().url(url)
         val cookie = CookieManager.getInstance().getCookie(url)
         if (!cookie.isNullOrEmpty()) builder.header("Cookie", cookie)
+        basicAuthHeaderFor(url)?.let { builder.header("Authorization", it) }
         avatarClient.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) return@runCatching null
             val bytes = response.body?.bytes() ?: return@runCatching null

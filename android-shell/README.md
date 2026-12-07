@@ -37,6 +37,13 @@ Android Shell 是一个原生 Android 应用外壳：使用 WebView 加载用户
 
 手动运行工作流时，可在 `site_url` 输入项临时覆盖该变量。站点应先完成网页部署并可正常访问。
 
+如果站点前面有 HTTP Basic Auth，再配置以下两个 **Actions Secrets**：
+
+- `SHELL_BASIC_AUTH_USERNAME`
+- `SHELL_BASIC_AUTH_PASSWORD`
+
+两项必须同时配置。仅 debug APK 会在 WebView 或壳内同源原生请求收到 `SHELL_SITE_URL` 对应 HTTPS origin 的 Basic Auth challenge 时自动提交凭据，不会向第三方域名提交；凭据会随 debug APK 一起编译，请只用于个人/测试包，使用专用短期账号并定期轮换，不要把它当作高安全性的密钥存储。
+
 ### 构建产物
 
 1. 打开 Actions → Build Android Shell APK。

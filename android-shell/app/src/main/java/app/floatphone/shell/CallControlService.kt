@@ -372,6 +372,7 @@ class CallControlService : AccessibilityService() {
             setRequestProperty("Accept", "application/json")
             val cookie = CookieManager.getInstance().getCookie(MainActivity.SITE_URL).orEmpty()
             if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
+            MainActivity.basicAuthHeaderFor(url)?.let { setRequestProperty("Authorization", it) }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")

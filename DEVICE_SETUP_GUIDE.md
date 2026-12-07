@@ -28,6 +28,13 @@
 
 手动运行工作流时，也可填写 `site_url` 输入项；该输入优先于仓库变量。请先确认该站点可访问且已经完成需要的网页部署。
 
+如果站点前面有 HTTP Basic Auth，请在 Actions Secrets 中同时配置：
+
+- `SHELL_BASIC_AUTH_USERNAME`
+- `SHELL_BASIC_AUTH_PASSWORD`
+
+构建后的 debug APK 会自动应答 `SHELL_SITE_URL` 对应 HTTPS origin 的 Basic Auth challenge，壳内同源原生请求也会带认证头，第三方域名不会获得这组凭据。由于凭据会编译进 APK，这适合个人/测试包；请使用专用短期账号并轮换，不要把它当作高安全性的长期密钥方案。
+
 ### 运行工作流
 
 1. 打开仓库 Actions。

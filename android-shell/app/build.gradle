@@ -7,6 +7,16 @@ plugins {
 // 没有配置时 release 构建产出未签名 APK，debug 构建始终可直接安装测试。
 def ksFile = System.getenv("SHELL_KEYSTORE_FILE")
 def siteUrl = (System.getenv("SHELL_SITE_URL") ?: "https://example.invalid").replaceAll('/+$', '')
+def basicAuthUsername = System.getenv("SHELL_BASIC_AUTH_USERNAME") ?: ""
+def basicAuthPassword = System.getenv("SHELL_BASIC_AUTH_PASSWORD") ?: ""
+def buildConfigString = { value ->
+    def escaped = value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+    return "\"${escaped}\""
+}
 
 android {
     namespace 'app.floatphone.shell'
@@ -43,7 +53,10 @@ android {
         // 1.0.29：AndroidShell / PhoneWidget 使用顶层 nonce 桥，第三方 iframe 无法调用原生能力。
         versionCode 28
         versionName "1.0.29"
-        buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
+        buildConfigField "String", "SITE_URL", buildConfigString(siteUrl)
+        // Keep release builds credential-free. Basic Auth is intentionally debug-only.
+        buildConfigField "String", "BASIC_AUTH_USERNAME", '""'
+        buildConfigField "String", "BASIC_AUTH_PASSWORD", '""'
     }
 
     buildFeatures { buildConfig true }
@@ -65,6 +78,9 @@ android {
             if (ksFile) signingConfig signingConfigs.release
         }
         debug {
+            // Basic Auth is only compiled into the debug APK requested by the CI workflow.
+            buildConfigField "String", "BASIC_AUTH_USERNAME", buildConfigString(basicAuthUsername)
+            buildConfigField "String", "BASIC_AUTH_PASSWORD", buildConfigString(basicAuthPassword)
             // 有固定签名时 debug 也用同一把钥匙。
             // CI 每次构建都是全新容器，自动生成的 debug 密钥每次都不同——
             // 签名一变就只能卸载重装，App 数据（WebView 沙盒里的聊天记录、
