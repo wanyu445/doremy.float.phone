@@ -4,7 +4,6 @@ import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutE
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { loadDeviceCompatibilitySettings } from "@/lib/device-compatibility";
-import { isShellEnvironment } from "@/lib/shell-detect";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startJointFundScheduler } from "@/lib/economy/joint-fund-scheduler";
@@ -1326,15 +1325,6 @@ const MusicShellOverlays = memo(function MusicShellOverlays({
 });
 
 export function DesktopShell({ initialThemeProfile, initialThemeAssets }: DesktopShellProps) {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (!isShellEnvironment()) return;
-    root.dataset.floatshell = "1";
-    return () => {
-      delete root.dataset.floatshell;
-    };
-  }, []);
-
   const musicOverlayControllerRef = useRef<MusicOverlayController | null>(null);
   const handleMusicOverlayControllerChange = useCallback((controller: MusicOverlayController | null) => {
     musicOverlayControllerRef.current = controller;
